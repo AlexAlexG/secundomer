@@ -600,12 +600,6 @@
         displayTimeMs = rawElapsed;
         renderDisplay();
 
-        laps.unshift({
-          index: laps.length + 1,
-          formatted: formatTime(rawElapsed)
-        });
-        renderLaps();
-
         startStopBtn.classList.remove("btn-stop");
         startStopBtn.classList.add("btn-start");
         startStopText.textContent = "Старт";
