@@ -432,7 +432,7 @@
     <div class="modal-card">
       <h2 class="modal-title">Настройки фокуса</h2>
       <p class="modal-sub">
-        5 двузначных чисел для сотых секунды. Подставляются по очереди при каждом «Стоп» в одном забеге.
+        5 двузначных чисел для сотых секунды. Подставляются по общей очереди при «Круг» и «Стоп» в одном забеге.
       </p>
 
       <div class="toggle-row">
@@ -477,6 +477,14 @@
         return digits ? digits.padStart(2, "0") : "00";
       }
 
+      function applyForcedCentiseconds(ms) {
+        if (!config.enabled || forceIndex >= 5) return ms;
+        const targetCC = Number(normalizeTwoDigits(config.numbers[forceIndex]));
+        const wholeSecondsMs = Math.floor(ms / 1000) * 1000;
+        forceIndex += 1;
+        return wholeSecondsMs + targetCC * 10;
+      }
+
       function loadConfig() {
         try {
           const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -510,7 +518,7 @@
       let displayTimeMs = 0;
       let lastLapTotalMs = 0;
       let currentLapNumber = 1;
-      let completedLaps = []; // зафиксированные круги (после нажатия "Круг")
+      let completedLaps = [];
       let forceIndex = 0;
 
       const timeDisplay = document.getElementById("timeDisplay");
@@ -612,13 +620,7 @@
         }
 
         let rawElapsed = elapsedBeforePause + (nowMs() - startTime);
-
-        if (config.enabled && forceIndex < 5) {
-          const targetCC = Number(normalizeTwoDigits(config.numbers[forceIndex]));
-          const wholeSecondsMs = Math.floor(rawElapsed / 1000) * 1000;
-          rawElapsed = wholeSecondsMs + targetCC * 10;
-          forceIndex += 1;
-        }
+        rawElapsed = applyForcedCentiseconds(rawElapsed);
 
         elapsedBeforePause = rawElapsed;
         displayTimeMs = rawElapsed;
@@ -636,9 +638,9 @@
       function handleLap() {
         if (!running) return;
         const currentTotal = elapsedBeforePause + (nowMs() - startTime);
-        displayTimeMs = currentTotal;
+        let lapDuration = Math.max(0, currentTotal - lastLapTotalMs);
+        lapDuration = applyForcedCentiseconds(lapDuration);
 
-        const lapDuration = Math.max(0, currentTotal - lastLapTotalMs);
         completedLaps.unshift({
           index: currentLapNumber,
           formatted: formatTime(lapDuration)
@@ -646,6 +648,7 @@
 
         lastLapTotalMs = currentTotal;
         currentLapNumber += 1;
+        displayTimeMs = currentTotal;
 
         renderDisplay();
         renderLaps();
