@@ -175,6 +175,10 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .lap-row.active-lap {
+      color: #ffffff;
+    }
+
     .tab-bar-wrap {
       position: fixed;
       left: 0;
@@ -212,6 +216,8 @@
       font-size: 10px;
       font-weight: 500;
       cursor: pointer;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
     }
 
     .tab-item svg {
@@ -497,12 +503,14 @@
       let config = loadConfig();
 
       let running = false;
+      let hasStartedOnce = false;
       let startTime = 0;
       let elapsedBeforePause = 0;
       let rafId = null;
       let displayTimeMs = 0;
-      let lastLapTimeMs = 0;
-      let laps = [];
+      let lastLapTotalMs = 0;
+      let currentLapNumber = 1;
+      let completedLaps = []; // зафиксированные круги (после нажатия "Круг")
       let forceIndex = 0;
 
       const timeDisplay = document.getElementById("timeDisplay");
@@ -528,14 +536,12 @@
         return (window.performance && performance.now) ? performance.now() : Date.now();
       }
 
-      function formatTime(ms, forcedCentiseconds) {
+      function formatTime(ms) {
         const safeMs = Math.max(0, ms);
         const totalSeconds = Math.floor(safeMs / 1000);
         const minutes = Math.floor(totalSeconds / 60);
         const seconds = totalSeconds % 60;
-        const centis = (typeof forcedCentiseconds === "number")
-          ? forcedCentiseconds
-          : Math.floor((safeMs % 1000) / 10);
+        const centis = Math.floor((safeMs % 1000) / 10);
 
         return (
           String(minutes).padStart(2, "0") + ":" +
@@ -549,25 +555,42 @@
       }
 
       function renderLaps() {
-        lapsList.innerHTML = laps.map(function (item) {
-          return (
+        const rows = [];
+
+        if (hasStartedOnce) {
+          const activeDuration = Math.max(0, displayTimeMs - lastLapTotalMs);
+          rows.push(
+            '<div class="lap-row active-lap">' +
+              '<span>Круг ' + currentLapNumber + '</span>' +
+              '<span class="lap-time">' + formatTime(activeDuration) + '</span>' +
+            '</div>'
+          );
+        }
+
+        for (let i = 0; i < completedLaps.length; i += 1) {
+          const item = completedLaps[i];
+          rows.push(
             '<div class="lap-row">' +
               '<span>Круг ' + item.index + '</span>' +
               '<span class="lap-time">' + item.formatted + '</span>' +
             '</div>'
           );
-        }).join("");
+        }
+
+        lapsList.innerHTML = rows.join("");
       }
 
       function updateLoop() {
         if (!running) return;
         displayTimeMs = elapsedBeforePause + (nowMs() - startTime);
         renderDisplay();
+        renderLaps();
         rafId = requestAnimationFrame(updateLoop);
       }
 
       function handleStart() {
         running = true;
+        hasStartedOnce = true;
         startTime = nowMs();
 
         startStopBtn.classList.remove("btn-start");
@@ -577,6 +600,7 @@
         lapBtn.disabled = false;
         lapBtnText.textContent = "Круг";
 
+        renderLaps();
         rafId = requestAnimationFrame(updateLoop);
       }
 
@@ -599,6 +623,7 @@
         elapsedBeforePause = rawElapsed;
         displayTimeMs = rawElapsed;
         renderDisplay();
+        renderLaps();
 
         startStopBtn.classList.remove("btn-stop");
         startStopBtn.classList.add("btn-start");
@@ -611,26 +636,33 @@
       function handleLap() {
         if (!running) return;
         const currentTotal = elapsedBeforePause + (nowMs() - startTime);
-        const lapDuration = currentTotal - lastLapTimeMs;
-        lastLapTimeMs = currentTotal;
+        displayTimeMs = currentTotal;
 
-        laps.unshift({
-          index: laps.length + 1,
+        const lapDuration = Math.max(0, currentTotal - lastLapTotalMs);
+        completedLaps.unshift({
+          index: currentLapNumber,
           formatted: formatTime(lapDuration)
         });
+
+        lastLapTotalMs = currentTotal;
+        currentLapNumber += 1;
+
+        renderDisplay();
         renderLaps();
       }
 
       function handleReset() {
         running = false;
+        hasStartedOnce = false;
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = null;
         }
         elapsedBeforePause = 0;
         displayTimeMs = 0;
-        lastLapTimeMs = 0;
-        laps = [];
+        lastLapTotalMs = 0;
+        currentLapNumber = 1;
+        completedLaps = [];
         forceIndex = 0;
 
         renderDisplay();
@@ -670,7 +702,8 @@
 
       let holdTimer = null;
       function startHold() {
-        holdTimer = setTimeout(openSecretModal, 1500);
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(openSecretModal, 1200);
       }
       function cancelHold() {
         clearTimeout(holdTimer);
@@ -719,6 +752,7 @@
       });
 
       renderDisplay();
+      renderLaps();
     })();
   </script>
 </body>
